@@ -1195,6 +1195,8 @@ static int topology_create_temp_cpu_cache_list(int node,
 					sizeof(HsaCacheProperties));
 		if (!this_cpu->cache_prop) {
 			pr_err("Fail to allocate cache_info\n");
+			topology_destroy_temp_cpu_cache_list(p_temp_cpu_ci_list);
+			cache_cnt = 0;
 			goto exit;
 		}
 		p = &dir->d_name[3];
