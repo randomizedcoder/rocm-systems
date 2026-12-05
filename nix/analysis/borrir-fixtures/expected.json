@@ -1,8 +1,16 @@
 [
-  {"description": "use after free", "function": "@use_after_free", "expected": ["E0002"], "note": "also E0007 on the malloc-NULL path (known false positive)"},
+  {"description": "use after free", "function": "@use_after_free", "expected": ["E0002"]},
   {"description": "double free", "function": "@double_free", "expected": ["E0002"]},
   {"description": "address of a local returned", "function": "@stack_escape", "expected": ["E0005"]},
   {"description": "leak on the success path", "function": "@leak", "expected": ["E0007"]},
-  {"description": "safe: malloc, NULL check, free", "function": "@safe", "expected": ["E0007"], "note": "known false positive: borrIR does not see that p is NULL on the early-return path"},
-  {"description": "ownership stored into an out-parameter", "function": "@handoff", "expected": ["E0007"], "note": "known false positive: a store into caller memory is not treated as a move"}
+  {"description": "safe: malloc, NULL check, free", "function": "@safe", "expected": []},
+  {"description": "ownership stored into an out-parameter", "function": "@handoff", "expected": []},
+  {"description": "strdup result never freed", "function": "@strdup_leak", "expected": ["E0007"]},
+  {"description": "old pointer used after a successful realloc", "function": "@realloc_use_old", "expected": ["E0002"]},
+  {"description": "cond ? malloc : NULL, freed if non-NULL", "function": "@maybe_alloc", "expected": []},
+  {"description": "function returning a struct is parsed", "function": "@struct_return", "expected": []},
+  {"description": "container freed, its buffer leaks", "function": "@container_freed", "expected": ["E0007"]},
+  {"description": "container returned with its buffer", "function": "@container_returned", "expected": []},
+  {"description": "pointer passed to a capturing call", "function": "@call_handoff", "expected": []},
+  {"description": "free, re-allocate, free after the merge", "function": "@regrow", "expected": []}
 ]
