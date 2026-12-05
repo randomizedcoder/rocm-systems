@@ -5,7 +5,8 @@
 # aliasing, E0004 write through readonly, E0005 dangling stack escape, E0006
 # mutate while borrowed, E0007 owned heap leak, E0008 CFG-merge conflict.
 # ../drivers/borrir-check.py lowers first-party C TUs (BORRIR_SCOPE, default
-# libhsakmt) with clang 22 and checks them with --escape-on-call.
+# libhsakmt) with clang 22 and checks them with --escape-on-call and
+# --assume-external-reads.
 #
 # The input is the randomizedcoder/borrir fork, which adds struct-return
 # parsing, NULL-path refinement, escape/containment and the C++ allocators.
@@ -36,7 +37,7 @@ let
     cp ${fixtures}/ownership_cases.c .
     clang -S -emit-llvm -O0 -Xclang -disable-O0-optnone -g0 ownership_cases.c -o o0.ll
     opt '-passes=inferattrs,function(sroa,mem2reg),cgscc(function-attrs)' -S o0.ll -o cases.ll
-    ${lib.getExe borrir} check --no-color --escape-on-call cases.ll > $out/borrir.txt 2>&1 || true
+    ${lib.getExe borrir} check --no-color --escape-on-call --assume-external-reads cases.ll > $out/borrir.txt 2>&1 || true
     status=0
     python3 - ${fixtures}/expected.json $out/borrir.txt > $out/result.txt <<'EOF' || status=1
     import json, re, sys
