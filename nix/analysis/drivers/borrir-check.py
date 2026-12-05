@@ -18,6 +18,8 @@ reported as a write through a constant (E0004).
 
 --escape-on-call: an owned pointer passed to a parameter that may capture
 it (no nocapture/readonly) is taken as handed off, not leaked (E0007).
+--assume-external-reads: a pointer passed to a function only declared in
+the TU (libc, other TUs) is read, unless the parameter is writeonly.
 
 `-include assert.h`: the virtio headers use C11 static_assert without it.
 Writes report.txt, unique.txt (one line per diagnostic: file:line: code
@@ -64,7 +66,7 @@ def main():
         subprocess.run(["opt", PASSES, "-S", ll0, "-o", ll], check=True,
                        capture_output=True)
         os.unlink(ll0)
-        c = subprocess.run([borrir, "check", "--no-color", "--escape-on-call", ll],
+        c = subprocess.run([borrir, "check", "--no-color", "--escape-on-call", "--assume-external-reads", ll],
                            capture_output=True, text=True, timeout=300)
         out = (c.stdout + c.stderr).splitlines()
         diags, cur = [], None
