@@ -1,0 +1,10 @@
+[
+  {"description": "view of a local returned through an assignment", "file": "view_through_assign.cpp", "expected": "experimental-lifetime-safety"},
+  {"description": "address of a local returned", "file": "addr_of_local.cpp", "expected": "-Wreturn-stack-address"},
+  {"description": "view bound to a temporary", "file": "dangling_temporary.cpp", "expected": "-Wdangling-gsl"},
+  {"description": "safe: view of a parameter returned", "file": "safe_view_of_param.cpp", "expected": null},
+  {"description": "jthread job captures a local declared after it", "file": "jthread_captures_later_local.cpp", "expected": "thread-escape-declared-after-pool"},
+  {"description": "safe: jthread job captures a local declared before it", "file": "jthread_captures_earlier_local.cpp", "expected": null},
+  {"description": "TaskGroup job captures a local declared after it", "file": "taskgroup_captures_later_local.cpp", "expected": "thread-escape-declared-after-pool"},
+  {"description": "C: address of a local returned", "file": "c_addr_of_local.c", "expected": "-Wreturn-stack-address"}
+]
