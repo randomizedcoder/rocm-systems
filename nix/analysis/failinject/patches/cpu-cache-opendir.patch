@@ -1,8 +1,19 @@
 diff --git a/projects/rocr-runtime/libhsakmt/src/topology.c b/projects/rocr-runtime/libhsakmt/src/topology.c
-index 9b9b0f689c..e8ff52e0b5 100644
+index d2c5cfe6c7..44921deaca 100644
 --- a/projects/rocr-runtime/libhsakmt/src/topology.c
 +++ b/projects/rocr-runtime/libhsakmt/src/topology.c
-@@ -1184,6 +1184,11 @@ static int topology_create_temp_cpu_cache_list(int node,
+@@ -1115,8 +1115,8 @@ static void topology_destroy_temp_cpu_cache_list(
+  *		inside this function: cpu_ci list and cache_prop under each
+  *		cpu_ci. Must call topology_destroy_temp_cpu_cache_list to free
+  *		the memory after the information is copied. If a cache_prop
+- *		allocation fails, the list is freed here, *temp_cpu_ci_list
+- *		stays NULL and 0 is returned.
++ *		allocation or the second opendir() fails, the list is freed
++ *		here, *temp_cpu_ci_list stays NULL and 0 is returned.
+  *	@node [IN] CPU node number
+  *	@cpuinfo [IN] /proc/cpuinfo data
+  *	@temp_cpu_ci_list [OUT] cpu-cache-info list with data filled
+@@ -1186,6 +1186,11 @@ static int topology_create_temp_cpu_cache_list(int node,
  
  	this_cpu = p_temp_cpu_ci_list;
  	dirp = opendir(node_dir);
