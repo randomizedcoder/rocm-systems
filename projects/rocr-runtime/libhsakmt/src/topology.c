@@ -1186,7 +1186,7 @@ static int topology_create_temp_cpu_cache_list(int node,
 	dirp = opendir(node_dir);
 	if (!dirp) {
 		pr_err("Fail to open %s\n", node_dir);
-		free(p_temp_cpu_ci_list);
+		topology_destroy_temp_cpu_cache_list(p_temp_cpu_ci_list);
 		goto exit;
 	}
 	while ((dir = readdir(dirp)) != 0) {
