@@ -134,5 +134,6 @@ lib.mapAttrs' (name: value: {
 # borrIR pilot (not in composites; needs the `borrir` flake input)
 // lib.optionalAttrs (borrir != null) {
   "analysis-borrir" = borrirTool.borrir;
+  "analysis-borrir-c" = borrirTool.borrir-c;
   "analysis-borrir-selftest" = borrirTool.selftest;
 }
