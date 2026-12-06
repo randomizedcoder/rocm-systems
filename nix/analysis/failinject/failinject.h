@@ -2,7 +2,8 @@
  *
  * Include after the system headers and before the libhsakmt .c file under
  * test. Allocations made by that file are tracked; fi_fail_calloc_at = N
- * makes the Nth calloc return NULL. Each table row runs in a child process,
+ * makes the Nth calloc return NULL, and fi_zero_calloc_null makes every
+ * zero-size calloc return NULL (allowed by C, not done by glibc). Each table row runs in a child process,
  * so a crash fails that row only.
  */
 #ifndef FAILINJECT_H
@@ -17,6 +18,7 @@
 static void *fi_live[FI_MAX_LIVE];
 static int fi_calloc_calls;
 static int fi_fail_calloc_at; /* 0 = never fail */
+static int fi_zero_calloc_null;
 
 static void fi_track(void *p)
 {
@@ -41,6 +43,8 @@ static int fi_live_count(void)
 static void *fi_calloc(size_t n, size_t sz)
 {
 	if (++fi_calloc_calls == fi_fail_calloc_at)
+		return NULL;
+	if (fi_zero_calloc_null && (n == 0 || sz == 0))
 		return NULL;
 	void *p = (calloc)(n, sz);
 	fi_track(p);

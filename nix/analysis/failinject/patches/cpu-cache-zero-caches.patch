@@ -1,0 +1,16 @@
+diff --git a/projects/rocr-runtime/libhsakmt/src/topology.c b/projects/rocr-runtime/libhsakmt/src/topology.c
+index 9b9b0f689c..57348cc4b1 100644
+--- a/projects/rocr-runtime/libhsakmt/src/topology.c
++++ b/projects/rocr-runtime/libhsakmt/src/topology.c
+@@ -1193,7 +1193,10 @@ static int topology_create_temp_cpu_cache_list(int node,
+ 		this_cpu->num_caches = num_subdirs(path, "index");
+ 		this_cpu->cache_prop = calloc(this_cpu->num_caches,
+ 					sizeof(HsaCacheProperties));
+-		if (!this_cpu->cache_prop) {
++		/* calloc(0, ...) may return NULL; a CPU without cache entries is
++		 * not an allocation failure.
++		 */
++		if (!this_cpu->cache_prop && this_cpu->num_caches) {
+ 			pr_err("Fail to allocate cache_info\n");
+ 			goto exit;
+ 		}
