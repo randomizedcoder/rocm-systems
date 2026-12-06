@@ -1114,7 +1114,9 @@ static void topology_destroy_temp_cpu_cache_list(
  *		HsaCacheProperties in the CPU node. Two buffers are allocated
  *		inside this function: cpu_ci list and cache_prop under each
  *		cpu_ci. Must call topology_destroy_temp_cpu_cache_list to free
- *		the memory after the information is copied.
+ *		the memory after the information is copied. If the second
+ *		opendir() fails, the list is freed here, *temp_cpu_ci_list
+ *		stays NULL and 0 is returned.
  *	@node [IN] CPU node number
  *	@cpuinfo [IN] /proc/cpuinfo data
  *	@temp_cpu_ci_list [OUT] cpu-cache-info list with data filled
@@ -1184,6 +1186,11 @@ static int topology_create_temp_cpu_cache_list(int node,
 
 	this_cpu = p_temp_cpu_ci_list;
 	dirp = opendir(node_dir);
+	if (!dirp) {
+		pr_err("Fail to open %s\n", node_dir);
+		topology_destroy_temp_cpu_cache_list(p_temp_cpu_ci_list);
+		goto exit;
+	}
 	while ((dir = readdir(dirp)) != 0) {
 		if (strncmp(dir->d_name, "cpu", 3))
 			continue;
