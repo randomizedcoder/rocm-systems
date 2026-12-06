@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Run as `bash mksysfs.sh <root>` (the nix sandbox has no /usr/bin/env).
+# Fake /sys tree for test_cpu_cache_list.c: node0 with cpu0..cpu2, one cache each.
+set -euo pipefail
+root=$1
+for c in 0 1 2; do
+  d=$root/sys/devices/system/node/node0/cpu$c/cache/index0
+  mkdir -p "$d"
+  echo $c > "$d/shared_cpu_list"; echo 1 > "$d/level"; echo Data > "$d/type"
+  echo 32K > "$d/size"; echo 64 > "$d/coherency_line_size"
+  echo 8 > "$d/ways_of_associativity"; echo 1 > "$d/physical_line_partition"
+  printf '%x\n' $((1 << c)) > "$d/shared_cpu_map"
+done
+echo 0-2 > "$root/sys/devices/system/node/node0/cpulist"
