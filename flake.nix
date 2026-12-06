@@ -4,8 +4,9 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
-    # LLVM-IR borrow checker, used by .#analysis-borrir (pilot).
-    borrir.url = "github:fzakaria/borrir";
+    # LLVM-IR borrow checker, used by .#analysis-borrir (pilot). Pinned to
+    # upstream main by full rev; the fork refinements are merged there.
+    borrir.url = "github:fzakaria/borrir/83aa4a7ea86f4e1be4c52a43e42edc0415217c9f";
   };
 
   outputs = { self, nixpkgs, flake-utils, borrir }:

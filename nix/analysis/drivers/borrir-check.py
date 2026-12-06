@@ -2,19 +2,24 @@
 
 usage: borrir-check.py COMPILE_DB_DIR OUTPUT_DIR BORRIR_BIN
 
-borrIR is an affine-ownership / NLL borrow checker for textual LLVM IR. It
-knows malloc/calloc/aligned_alloc/free but not C++ new/delete, so only C TUs
-are checked. BORRIR_SCOPE (colon-separated path prefixes, default libhsakmt)
+borrIR is an affine-ownership / NLL borrow checker for textual LLVM IR. The
+pinned fork (randomizedcoder/borrir) also knows C++ new/delete, but the
+driver only checks C TUs so far. BORRIR_SCOPE (colon-separated path prefixes, default libhsakmt)
 limits the TUs. Per TU:
 
   clang -S -emit-llvm -O0 -Xclang -disable-O0-optnone -g0 -w
   opt -passes=inferattrs,function(sroa,mem2reg),cgscc(function-attrs)
-  borrir check --no-color
+  borrir check --no-color --escape-on-call
 
 SSA without allocas (sroa/mem2reg) and no inlining, so findings map back to
 one function. inferattrs/function-attrs add readonly/nocapture to libc and
 local declarations; without them every string literal passed to printf is
 reported as a write through a constant (E0004).
+
+--escape-on-call: an owned pointer passed to a parameter that may capture
+it (no nocapture/readonly) is taken as handed off, not leaked (E0007).
+--assume-external-reads: a pointer passed to a function only declared in
+the TU (libc, other TUs) is read, unless the parameter is writeonly.
 
 `-include assert.h`: the virtio headers use C11 static_assert without it.
 Writes report.txt, unique.txt (one line per diagnostic: file:line: code
@@ -61,7 +66,7 @@ def main():
         subprocess.run(["opt", PASSES, "-S", ll0, "-o", ll], check=True,
                        capture_output=True)
         os.unlink(ll0)
-        c = subprocess.run([borrir, "check", "--no-color", ll],
+        c = subprocess.run([borrir, "check", "--no-color", "--escape-on-call", "--assume-external-reads", ll],
                            capture_output=True, text=True, timeout=300)
         out = (c.stdout + c.stderr).splitlines()
         diags, cur = [], None

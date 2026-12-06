@@ -4,12 +4,15 @@
 # E0001 use after move, E0002 use after free / double free, E0003 mutable
 # aliasing, E0004 write through readonly, E0005 dangling stack escape, E0006
 # mutate while borrowed, E0007 owned heap leak, E0008 CFG-merge conflict.
-# It knows the C allocators only, so ../drivers/borrir-check.py lowers first-
-# party C TUs (BORRIR_SCOPE, default libhsakmt) with clang 22 and checks them.
+# ../drivers/borrir-check.py lowers first-party C TUs (BORRIR_SCOPE, default
+# libhsakmt) with clang 22 and checks them with --escape-on-call and
+# --assume-external-reads.
 #
-# Not in any composite: the pilot (analysis-reports/escape-borrir-2026-12-05.md) found
-# most diagnostics are false-positive classes; see the README section.
-# `selftest` pins current behaviour on ../borrir-fixtures (incl. known FPs).
+# The input is the randomizedcoder/borrir fork, which adds struct-return
+# parsing, NULL-path refinement, escape/containment and the C++ allocators.
+# Not in any composite: E0004/E0003 are still mostly noise; see the report
+# (analysis-reports/escape-borrir-2026-12-05.md).
+# `selftest` checks ../borrir-fixtures: each function's codes must match exactly.
 #
 { pkgs, lib, src, analysisLib, compileDb, borrir }:
 
@@ -34,7 +37,7 @@ let
     cp ${fixtures}/ownership_cases.c .
     clang -S -emit-llvm -O0 -Xclang -disable-O0-optnone -g0 ownership_cases.c -o o0.ll
     opt '-passes=inferattrs,function(sroa,mem2reg),cgscc(function-attrs)' -S o0.ll -o cases.ll
-    ${lib.getExe borrir} check --no-color cases.ll > $out/borrir.txt 2>&1 || true
+    ${lib.getExe borrir} check --no-color --escape-on-call --assume-external-reads cases.ll > $out/borrir.txt 2>&1 || true
     status=0
     python3 - ${fixtures}/expected.json $out/borrir.txt > $out/result.txt <<'EOF' || status=1
     import json, re, sys
@@ -53,7 +56,7 @@ let
     bad = 0
     for r in rows:
         g = sorted(got.get(r["function"], set()))
-        ok = all(e in g for e in r["expected"]) and all(e in r["expected"] or e == "E0007" for e in g)
+        ok = g == sorted(r["expected"])
         bad += not ok
         note = f"  [{r['note']}]" if "note" in r else ""
         print(f"{'PASS' if ok else 'FAIL'}  {r['description']}: expected {r['expected']}, got {g}{note}")
