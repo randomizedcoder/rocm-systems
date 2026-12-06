@@ -8,8 +8,7 @@
 # checks them with --escape-on-call and --assume-external-reads.
 # `borrir` covers libhsakmt, `borrir-c` the other C code.
 #
-# The input is the randomizedcoder/borrir fork, which adds struct-return
-# parsing, NULL-path refinement, escape/containment and the C++ allocators.
+# The input is upstream borrIR, pinned by full rev in flake.nix.
 # Not in any composite: E0004/E0003 are still mostly noise; see the report
 # (analysis-reports/escape-borrir-2026-12-05.md).
 # `selftest` checks ../borrir-fixtures: each function's codes must match exactly.

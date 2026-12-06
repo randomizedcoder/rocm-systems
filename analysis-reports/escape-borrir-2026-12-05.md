@@ -139,6 +139,8 @@ Every E0007 that a step removed was checked against the source. The `virtio_gpu_
 |---|---|---|---|---|---|---|---|---|
 | `analysis-borrir` | 3 | 4 | 2 | 1 | 7 | 1 | 92 | 110 |
 
+Two borrIR changes not yet upstream (heap field reloads, and merged pointers per incoming edge) take the total from 110 to 107. All 3 are false positives.
+
 None of the findings in the 5 newly checked libhsakmt TUs is a new bug:
 
 - **E0007, libhsakmt:**
