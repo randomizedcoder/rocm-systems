@@ -127,3 +127,21 @@ Every E0007 that a step removed was checked against the source. The `virtio_gpu_
 - Correlate repeated NULL tests of the same SSA pointer.
 - Treat pointer-sized address arithmetic passed by value as a non-borrow.
 - Extend the driver to C++ TUs, now that `new`/`delete` and escape-on-call exist.
+
+## Wider C coverage (2026-12-06)
+
+- **libhsakmt: 32 of 32 TUs** (was 27). The 5 virtio TUs call C11 `atomic_*` on plain objects, which gcc accepts and clang rejects. The driver retries such a TU with `drivers/gnu-atomics.h`.
+- **Other C code: 35 of 39 TUs**, new target `.#analysis-borrir-c` (amdsmi, the OpenCL ICD loader, rccl, rocprofiler-register, rocprofiler-sdk, rocprofiler-systems). The 4 that fail:
+  - `icd_linux_envvars.c`, `rocprofiler_register.c` and rccl `api_trace.c` need CMake-generated or installed headers;
+  - `icd_dispatch.c` does not match the OpenCL headers the include resolver finds.
+
+| target (borrIR `83aa4a7`) | E0002 | E0003 | E0004 | E0006 | E0007 | E0008 | W0001 | total |
+|---|---|---|---|---|---|---|---|---|
+| `analysis-borrir` | 3 | 4 | 2 | 1 | 7 | 1 | 92 | 110 |
+
+None of the findings in the 5 newly checked libhsakmt TUs is a new bug:
+
+- **E0007, libhsakmt:**
+  - `vhsaKmtRegisterGraphicsHandleToNodesExt`: real. Two early returns skip `free(req)`. ROCm/rocm-systems#14965 already fixes both.
+  - `vhsakmt_deregister_userptr_non_svm`: false positive. The array is freed if it is non-NULL.
+- **E0002, `vhsakmt_device_init`:** false positive. `free(dev); dev = NULL; return dev;`.

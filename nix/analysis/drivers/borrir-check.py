@@ -22,6 +22,8 @@ it (no nocapture/readonly) is taken as handed off, not leaked (E0007).
 the TU (libc, other TUs) is read, unless the parameter is writeonly.
 
 `-include assert.h`: the virtio headers use C11 static_assert without it.
+A TU clang rejects for C11 atomics on plain objects (gcc accepts them) is
+retried with `-include gnu-atomics.h`.
 Writes report.txt, unique.txt (one line per diagnostic: file:line: code
 message (in @fn)), count.txt, by-check.txt, coverage.txt and ll/ (the IR).
 """
@@ -36,6 +38,15 @@ import firstparty as fp
 
 PASSES = "-passes=inferattrs,function(sroa,mem2reg),cgscc(function-attrs)"
 DIAG = re.compile(r"^(error|warning)\[([EW]\d+)\]: (.*)$")
+PLAIN_ATOMIC = "address argument to atomic operation must be a pointer to _Atomic"
+GNU_ATOMICS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gnu-atomics.h")
+# Defines the projects' CMake files set and the synthetic compile DB lacks.
+CMAKE_DEFINES = {
+    "projects/amdsmi/goamdsmi_shim/": ["-DENABLE_DEBUG_LEVEL=0"],
+    "projects/clr/opencl/khronos/icd/": ["-DCL_TARGET_OPENCL_VERSION=220"],
+    "projects/rocprofiler-systems/source/lib/rocprof-sys-rt/":
+        ["-Darch_x86_64", "-Darch_64bit", "-Dos_linux"],
+}
 WHERE = re.compile(r"^\s*--> .*?:(\d+):\d+ \(in ([^)]+)\)")
 
 
@@ -44,7 +55,7 @@ def main():
     scope = tuple(os.environ.get("BORRIR_SCOPE",
                                  "projects/rocr-runtime/libhsakmt/src/").split(":"))
     units = [u for u in fp.load_units(db_dir, fp.C_EXTS)
-             if fp.rel(u[0]).startswith(scope)]
+             if fp.rel(u[0]).startswith(scope) and "/windows/" not in u[0]]
     lldir = os.path.join(output_dir, "ll")
     os.makedirs(lldir, exist_ok=True)
     extra = ["-include", "assert.h", "-w"]
@@ -52,9 +63,17 @@ def main():
     def run(unit):
         f, flags = unit
         name = fp.rel(f).replace("/", "_")
-        flags, r = fp.resolve(f, flags + extra, lambda fl: subprocess.run(
-            ["clang", "-fsyntax-only"] + fl + [f], capture_output=True, text=True,
-            timeout=300))
+        for prefix, defines in CMAKE_DEFINES.items():
+            if fp.rel(f).startswith(prefix):
+                flags = flags + defines
+
+        def compile_tu(fl):
+            return subprocess.run(["clang", "-fsyntax-only"] + fl + [f],
+                                  capture_output=True, text=True, timeout=300)
+
+        flags, r = fp.resolve(f, flags + extra, compile_tu)
+        if r.returncode and PLAIN_ATOMIC in r.stderr:
+            flags, r = fp.resolve(f, flags + ["-include", GNU_ATOMICS], compile_tu)
         if r.returncode:
             first = next((l for l in r.stderr.splitlines() if " error: " in l), "")
             return f, "compile error", fp.rel(first), []
