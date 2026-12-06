@@ -3976,6 +3976,13 @@ HSAKMT_STATUS hsakmt_fmm_init_process_apertures(HsaKFDContext *ctx,
 	gpu_mem = (gpu_mem_t *)calloc(NumNodes, sizeof(gpu_mem_t));
 	if (!gpu_mem)
 		return HSAKMT_STATUS_NO_MEMORY;
+	/* Published now so that the error path below frees it, and the
+	 * entries counted so far, via hsakmt_fmm_destroy_process_apertures().
+	 * The loop keeps fmm_ctx->gpu_mem_count in step with gpu_mem_count.
+	 */
+	fmm_ctx->gpu_mem = gpu_mem;
+	fmm_ctx->first_gpu_mem = gpu_mem;
+	fmm_ctx->gpu_mem_count = 0;
 
 	/* Initialize gpu_mem[] from sysfs topology. Rest of the members are
 	 * set to 0 by calloc. This is necessary because this function
@@ -4052,13 +4059,9 @@ HSAKMT_STATUS hsakmt_fmm_init_process_apertures(HsaKFDContext *ctx,
 				drmFreeVersion(version);
 			}
 
-			gpu_mem_count++;
+			fmm_ctx->gpu_mem_count = ++gpu_mem_count;
 		}
 	}
-
-	fmm_ctx->gpu_mem = gpu_mem;
-	fmm_ctx->gpu_mem_count = gpu_mem_count;
-	fmm_ctx->first_gpu_mem = gpu_mem;
 
 	/* The ioctl will also return Number of Nodes if
 	 * args.kfd_process_device_apertures_ptr is set to NULL. This is not
