@@ -1,5 +1,5 @@
 diff --git a/projects/rocr-runtime/libhsakmt/src/topology.c b/projects/rocr-runtime/libhsakmt/src/topology.c
-index 9b9b0f689c..fbd26b0ee9 100644
+index 9b9b0f689c..e8ff52e0b5 100644
 --- a/projects/rocr-runtime/libhsakmt/src/topology.c
 +++ b/projects/rocr-runtime/libhsakmt/src/topology.c
 @@ -1184,6 +1184,11 @@ static int topology_create_temp_cpu_cache_list(int node,
@@ -8,7 +8,7 @@ index 9b9b0f689c..fbd26b0ee9 100644
  	dirp = opendir(node_dir);
 +	if (!dirp) {
 +		pr_err("Fail to open %s\n", node_dir);
-+		free(p_temp_cpu_ci_list);
++		topology_destroy_temp_cpu_cache_list(p_temp_cpu_ci_list);
 +		goto exit;
 +	}
  	while ((dir = readdir(dirp)) != 0) {
