@@ -34,6 +34,9 @@ let
   escapeClang = import ./tools/escape-clang.nix { inherit pkgs lib src analysisLib compileDb; };
   escape-clang = escapeClang.escape-clang;
 
+  # libhsakmt error-path failure-injection tests (no GPU needed).
+  failinject = import ./tools/failinject.nix { inherit pkgs lib src; };
+
   # borrIR LLVM-IR borrow checker (flake input), pilot on first-party C.
   borrirTool = import ./tools/borrir.nix { inherit pkgs lib src analysisLib compileDb borrir; };
 
@@ -124,6 +127,13 @@ lib.mapAttrs' (name: value: {
 # Compile database (useful for debugging)
 // {
   "analysis-compile-db" = compileDb;
+}
+
+# libhsakmt failure injection: report on this tree, and a self-test that the
+# tests fail without the fixes in nix/analysis/failinject/patches and pass with them
+// {
+  "analysis-libhsakmt-failinject" = failinject.failinject;
+  "analysis-libhsakmt-failinject-selftest" = failinject.selftest;
 }
 
 # escape-clang self-test over nix/analysis/escape-fixtures (fails on mismatch)

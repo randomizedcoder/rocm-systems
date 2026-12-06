@@ -1,0 +1,33 @@
+diff --git a/projects/rocr-runtime/libhsakmt/src/fmm.c b/projects/rocr-runtime/libhsakmt/src/fmm.c
+index 3991ab6359..aa40378fab 100644
+--- a/projects/rocr-runtime/libhsakmt/src/fmm.c
++++ b/projects/rocr-runtime/libhsakmt/src/fmm.c
+@@ -3976,6 +3976,12 @@ HSAKMT_STATUS hsakmt_fmm_init_process_apertures(HsaKFDContext *ctx,
+ 	gpu_mem = (gpu_mem_t *)calloc(NumNodes, sizeof(gpu_mem_t));
+ 	if (!gpu_mem)
+ 		return HSAKMT_STATUS_NO_MEMORY;
++	/* Published now so that the error path below frees it, and the
++	 * entries counted so far, via hsakmt_fmm_destroy_process_apertures().
++	 */
++	fmm_ctx->gpu_mem = gpu_mem;
++	fmm_ctx->first_gpu_mem = gpu_mem;
++	fmm_ctx->gpu_mem_count = 0;
+ 
+ 	/* Initialize gpu_mem[] from sysfs topology. Rest of the members are
+ 	 * set to 0 by calloc. This is necessary because this function
+@@ -4052,14 +4058,10 @@ HSAKMT_STATUS hsakmt_fmm_init_process_apertures(HsaKFDContext *ctx,
+ 				drmFreeVersion(version);
+ 			}
+ 
+-			gpu_mem_count++;
++			fmm_ctx->gpu_mem_count = ++gpu_mem_count;
+ 		}
+ 	}
+ 
+-	fmm_ctx->gpu_mem = gpu_mem;
+-	fmm_ctx->gpu_mem_count = gpu_mem_count;
+-	fmm_ctx->first_gpu_mem = gpu_mem;
+-
+ 	/* The ioctl will also return Number of Nodes if
+ 	 * args.kfd_process_device_apertures_ptr is set to NULL. This is not
+ 	 * required since Number of nodes is already known. Kernel will fill in
