@@ -12,5 +12,5 @@
   {"description": "container freed, its buffer leaks", "function": "@container_freed", "expected": ["E0007"]},
   {"description": "container returned with its buffer", "function": "@container_returned", "expected": []},
   {"description": "pointer passed to a capturing call", "function": "@call_handoff", "expected": []},
-  {"description": "free, re-allocate, free after the merge", "function": "@regrow", "expected": []}
+  {"description": "free, re-allocate, free after the merge", "function": "@regrow", "expected": ["E0002"], "note": "known false positive: upstream does not yet check a freed phi per incoming edge"}
 ]

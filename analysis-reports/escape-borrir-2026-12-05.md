@@ -53,9 +53,9 @@ Branch `analysis/borrow-2026-12-05` (local only) = develop `b5d77dc65b` + the an
 3. **NULL-path refinement:** after `icmp eq ptr %p, null` + `br`, the root is dead on the null edge. This removes the commonest C false positive in E0007 and E0008.
 4. **Parser:** accept literal struct return types (`define ... { i64, i64 } @f`).
 
-## borrIR fork refinements (pinned)
+## borrIR refinements (pinned)
 
-The candidates above, plus fixes for what the first re-runs showed, are on `randomizedcoder/borrir` branch `feat/c-ownership-refinements`. The flake pins it by full rev `9ffa2f138fbf`; the `flake.lock` narHash matches `nix flake prefetch`. Each commit is test-first (a failing table row, then the fix). `nix flake check` passes in the borrir repo.
+The candidates above, plus fixes for what the first re-runs showed, were developed on `randomizedcoder/borrir` branch `feat/c-ownership-refinements`. They are now merged upstream: fzakaria/borrir#2 (rebased onto #1 by the maintainer, with review fixes) and #3 (phi liveness). The flake pins upstream `main` by full rev `83aa4a7ea86f`; the `flake.lock` narHash matches `nix flake prefetch`. Each commit is test-first (a failing table row, then the fix). `nix flake check` passes in the borrir repo.
 
 | borrir commit | change |
 |---|---|
@@ -66,7 +66,7 @@ The candidates above, plus fixes for what the first re-runs showed, are on `rand
 | `741b476` | a heap object stored inside an owned heap object follows it: escapes with it, is fine if it is returned, leaks if it is freed |
 | `62d4599` | a `ret` block with only phis before it is checked once per incoming edge |
 | `267ed1b` | the NULL test of `phi [alloc], [null]` refines that allocation |
-| `2bfa6ad` | `free(p); p = calloc(...)` then `free(p)` after the merge is not a double free |
+| `2bfa6ad` | `free(p); p = calloc(...)` then `free(p)` after the merge is not a double free (dropped upstream; it also hid a real double free through a `select`) |
 | `9ffa2f1` | a field GEP does not conflict with the borrow it derives from (E0003); `--assume-external-reads`: a pointer passed to a function only declared in the TU is a read, unless the parameter is `writeonly` (E0004) |
 
 libhsakmt, `.#analysis-borrir` (27 of 32 TUs; the 5 virtio TUs that fail are the clang `atomic_*` issue above):
@@ -78,11 +78,16 @@ libhsakmt, `.#analysis-borrir` (27 of 32 TUs; the 5 virtio TUs that fail are the
 | + NULL paths | 265 | 70 | 32 | 58 | 2 | 2 | 1 | – | 430 |
 | + escape, containment, per-edge return | 265 | 70 | 5 | 58 | – | 2 | 1 | – | 401 |
 | + phi NULL test, merged free | 265 | 70 | 4 | 58 | – | 1 | 1 | – | 399 |
-| + reborrow, external reads (pinned) | 2 | 4 | 4 | 58 | – | 1 | 1 | – | 70 |
+| + reborrow, external reads (fork `9ffa2f1`) | 2 | 4 | 4 | 58 | – | 1 | 1 | – | 70 |
+| upstream `7948c8a` (#1 + #2 merged) | 2 | 13 | 5 | 58 | 1 | 2 | 19 | – | 100 |
+| + phi operands live on their edge (#3, `83aa4a7`, pinned) | 2 | 4 | 5 | 58 | 1 | 2 | 1 | – | 73 |
 
 Every E0007 that a step removed was checked against the source. The `virtio_gpu_init` reqbuf leak is still reported at every step.
 
-### What is left (12 errors, 58 warnings)
+- `7948c8a` adds 27 E0003/E0006 against the fork. A loan created inside a loop was live before the loop, because liveness counted a phi operand at the phi's block. #3 fixes that.
+- The 3 extra findings at `83aa4a7` come from dropping `2bfa6ad`. In `hsakmt_fmm_register_graphics_handle`, `free(buf); buf = calloc(...)` on one path, then `free(buf)` after the merge, gives an E0002, an E0008 and an E0007 for the new buffer. The selftest pins this as a known false positive (`@regrow`) until upstream checks a freed phi per incoming edge.
+
+### What is left at `9ffa2f1` (12 errors, 58 warnings; `83aa4a7` adds the 3 `@regrow`-pattern findings above)
 
 - **E0007 (4):**
   - 3 real leaks:
