@@ -40,7 +40,8 @@ Most of the 1024 commits are C++, and the tools barely see it:
 - escape-clang requires a TU to compile cleanly; 1172 of 1552 do not
   (missing third-party and generated headers, C++17 forced on C++20 code,
   include-root collisions, un-hipified rccl sources).
-- clang-analyzer counts a TU as analysed even when it fails to parse, so its
-  `failed=0` overstates coverage; the same parse failures apply to it.
+- clang-analyzer and gcc-analyzer count a TU as analysed even when it fails
+  to parse (gcc excludes only timeouts), so their `failed=0` overstates
+  coverage; the same parse failures apply to both.
 
 Raising that parse rate is the follow-up (`nix/analysis-coverage`).
