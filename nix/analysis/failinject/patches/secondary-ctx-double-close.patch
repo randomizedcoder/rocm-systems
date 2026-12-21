@@ -1,0 +1,12 @@
+diff --git a/projects/rocr-runtime/libhsakmt/src/openclose.c b/projects/rocr-runtime/libhsakmt/src/openclose.c
+index 2d0b34f29ac..625ec29dfe3 100644
+--- a/projects/rocr-runtime/libhsakmt/src/openclose.c
++++ b/projects/rocr-runtime/libhsakmt/src/openclose.c
+@@ -364,7 +364,6 @@ HSAKMT_STATUS HSAKMTAPI hsaKmtOpenSecondaryKFDCtx(HsaKFDContext **pCtx)
+ 				goto create_process_failed;
+ 			}
+ 			if (hsakmt_kfdcontext_init_context(kfd_fd, new_ctx)) {
+-				close(kfd_fd);
+ 				hsakmt_kfdcontext_clear_context(new_ctx);
+ 				free(new_ctx);
+ 				result = HSAKMT_STATUS_NO_MEMORY;

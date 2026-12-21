@@ -8,6 +8,7 @@
 #
 #   test_cpu_cache_list.c  topology_get_cpu_cache_props(), fake sysfs tree
 #   test_gpu_mem_init.c    hsakmt_fmm_init_process_apertures(), 3-node topology
+#   test_open_secondary_ctx.c  hsaKmtOpenSecondaryKFDCtx(), fd close count
 #
 # `failinject` runs the tests on this tree and reports; it does not fail.
 # `selftest` checks the tests themselves: with patches/ applied every row must
@@ -25,14 +26,14 @@ let
     buildInputs = [ pkgs.libdrm pkgs.numactl ];
   };
 
-  # Builds both tests against $1 (a libhsakmt dir) and runs them.
+  # Builds the tests against $1 (a libhsakmt dir) and runs them.
   # Writes <test>.txt per test and returns the number of failing tests.
   runTests = ''
     run_tests() {
       local lib=$1 out=$2 bad=0
       mkdir -p "$out"
       bash ${dir}/mksysfs.sh "$TMPDIR/sysfs"
-      for t in test_cpu_cache_list test_gpu_mem_init; do
+      for t in test_cpu_cache_list test_gpu_mem_init test_open_secondary_ctx; do
         cp -f --no-preserve=mode ${dir}/failinject.h ${dir}/$t.c .
         bash ${dir}/build.sh "$lib" $t.c "$TMPDIR/$t"
         if FI_SYSFS_ROOT="$TMPDIR/sysfs" ASAN_OPTIONS=detect_leaks=0 "$TMPDIR/$t" > "$out/$t.txt" 2>"$out/$t.stderr"; then
@@ -67,8 +68,8 @@ let
     echo "== patched: every row must pass" | tee -a $out/result.txt
     run_tests "$PWD/patched" $out/patched | tee -a $out/result.txt && patched=0 || patched=$?
 
-    if [ "$unpatched" -ne 2 ] || [ "$patched" -ne 0 ]; then
-      echo "selftest FAILED (unpatched failing tests: $unpatched/2, patched: $patched/2)" | tee -a $out/result.txt
+    if [ "$unpatched" -ne 3 ] || [ "$patched" -ne 0 ]; then
+      echo "selftest FAILED (unpatched failing tests: $unpatched/3, patched: $patched/3)" | tee -a $out/result.txt
       exit 1
     fi
     echo "selftest passed" | tee -a $out/result.txt
