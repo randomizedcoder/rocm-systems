@@ -1,7 +1,6 @@
-"""Shared helpers for the DB-driven escape drivers.
+"""Shared helpers for the DB-driven drivers.
 
-Same first-party filter and flag extraction as tools/clang-analyzer.nix:
-only include/define/std flags are carried over from each compile-DB entry,
+Only include/define/std flags are carried over from each compile-DB entry,
 and the TU is re-driven with the nix-wrapped clang the tool chooses.
 """
 
@@ -9,6 +8,8 @@ import json
 import os
 import re
 import shlex
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 SRC_RE = re.compile(r"/nix/store/[a-z0-9]+-source/")
 
@@ -119,7 +120,10 @@ def write_outputs(output_dir, name, unique, coverage_line, failed):
 # adds the matching root with -I (preferring the root closest to the TU)
 # and tries again. Headers outside the tree (cuda.h, verbs.h) stay missing.
 
-MISSING = re.compile(r"fatal error: '([^']+)' file not found")
+# clang: fatal error: 'a/b.h' file not found
+# gcc:   fatal error: a/b.h: No such file or directory
+MISSING = re.compile(r"fatal error: (?:'([^']+)' file not found"
+                     r"|(\S+): No such file or directory)")
 _index = {}
 
 
@@ -156,7 +160,7 @@ def resolve(path, flags, run, max_rounds=40):
         m = MISSING.search(res.stderr or "")
         if not m or not root:
             return flags, res
-        want = m.group(1)
+        want = m.group(1) or m.group(2)
         if want in tried:
             return flags, res
         tried.add(want)
@@ -168,3 +172,126 @@ def resolve(path, flags, run, max_rounds=40):
         best = max(cands, key=lambda c: _common(c, os.path.dirname(path)))
         flags += ["-I", best]
     return flags, res
+
+
+# ── Path-sensitive analyzers (clang-analyzer.py, gcc-analyzer.py) ───────
+#
+# Neither analyzer runs on a TU that does not compile, so a TU with a
+# compile error is failed, not analysed. A finding in a header is reported
+# once per including TU; count.txt counts each location and check once.
+
+ERROR = re.compile(r": (fatal )?error: ")
+OOM = re.compile(r"out of memory|virtual memory exhausted|std::bad_alloc")
+FINDING = re.compile(r"^(?:(.+?):(\d+):(\d+): )?.*?warning: .* \[([^\]\s]+)\]$")
+
+
+def status_of(returncode, stderr):
+    """'ok' when the compiler accepted the TU, else why not."""
+    errors = sum(1 for ln in stderr.splitlines() if ERROR.search(ln))
+    if returncode == 0 and errors == 0:
+        return "ok"
+    if OOM.search(stderr):
+        return "out of memory"
+    return f"{errors} compile errors" if errors else f"exit {returncode}"
+
+
+def finding_key(line, tu):
+    """(location, check) of a diagnostic line, or None if it is not one.
+
+    A diagnostic without a source location (gcc's `cc1plus: warning:`) is
+    keyed by its TU.
+    """
+    m = FINDING.match(line)
+    if not m:
+        return None
+    path, row, col, check = m.groups()
+    return (f"{rel(path)}:{row}:{col}" if path else rel(tu)), check
+
+
+def is_third_party(key):
+    """A finding located outside the source tree (libstdc++, a dep)."""
+    return key[0].startswith("/")
+
+
+# gcc -fanalyzer can take several GB on a large C++ TU. Unbounded, one job
+# per core exhausts RAM (seen: 24 jobs on a 125 GB host), so each job runs
+# under `ulimit -v`, and the job count is capped by a share of the memory
+# available at start (most gcc jobs sit near the limit; the host's other
+# services grow back while the run goes on).
+GIB = 1 << 30
+
+
+def mem_per_job():
+    return int(float(os.environ.get("ANALYZER_MEM_GB") or 6) * GIB)
+
+
+def mem_budget(available):
+    """The part of `available` bytes the analyzer may plan to use."""
+    if available is None:
+        return None
+    return int(available * float(os.environ.get("ANALYZER_MEM_SHARE") or 0.5))
+
+
+def mem_available():
+    """MemAvailable in bytes, or None where /proc/meminfo is missing."""
+    try:
+        with open("/proc/meminfo") as f:
+            for ln in f:
+                if ln.startswith("MemAvailable:"):
+                    return int(ln.split()[1]) * 1024
+    except OSError:
+        pass
+    return None
+
+
+def job_count(cores, available, per_job):
+    """Parallel jobs: at most one per core and one per `per_job` bytes."""
+    jobs = max(1, cores or 1)
+    if available is not None and per_job > 0:
+        jobs = min(jobs, max(1, available // per_job))
+    return jobs
+
+
+def limited(cmd, limit_bytes):
+    """Wrap cmd so it runs with its address space capped at limit_bytes."""
+    return ["sh", "-c", 'ulimit -v "$0" && exec "$@"',
+            str(limit_bytes // 1024)] + list(cmd)
+
+
+def run_analyzer(name, units, analyze, output_dir):
+    """Run analyze(file, flags) -> (status, [diagnostic lines]) over units.
+
+    report.txt has every diagnostic per TU; unique.txt, count.txt and
+    by-check.txt have each first-party (location, check) once.
+    """
+    def one(unit):
+        try:
+            return unit[0], *analyze(*unit)
+        except subprocess.TimeoutExpired:
+            return unit[0], "timeout", []
+
+    cores = int(os.environ.get("NIX_BUILD_CORES") or 0) or os.cpu_count() or 4
+    jobs = job_count(cores, mem_budget(mem_available()), mem_per_job())
+    print(f"{name}: {jobs} jobs, {mem_per_job() // GIB} GiB each", flush=True)
+    failed, unique, raw, third = [], {}, 0, 0
+    with open(os.path.join(output_dir, "report.txt"), "w") as report, \
+            ThreadPoolExecutor(max_workers=jobs) as pool:
+        for f, status, lines in pool.map(one, units):
+            if status != "ok":
+                failed.append(f"{rel(f)}: {status}")
+            keyed = [(finding_key(ln, f), ln) for ln in lines]
+            keyed = [(k, ln) for k, ln in keyed if k]
+            if not keyed:
+                continue
+            report.write(f"== {rel(f)} ({status}) ==\n")
+            for key, ln in keyed:
+                report.write(rel(ln) + "\n")
+                raw += 1
+                if is_third_party(key):
+                    third += 1
+                else:
+                    unique.setdefault(key, rel(ln))
+    line = (f"units={len(units)} analyzed={len(units) - len(failed)} "
+            f"failed={len(failed)} findings={len(unique)} "
+            f"reported={raw} third_party={third}")
+    write_outputs(output_dir, name, unique.values(), line, failed)
