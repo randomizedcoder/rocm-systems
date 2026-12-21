@@ -45,3 +45,57 @@ Most of the 1024 commits are C++, and the tools barely see it:
   coverage; the same parse failures apply to both.
 
 Raising that parse rate is the follow-up (`nix/analysis-coverage`).
+
+## Coverage pass (`nix/analysis-coverage`)
+
+Changes to the compile DB and drivers:
+
+- More provisioned headers (abseil, fmt, rdma-core, sqlite, libcap, yaml-cpp,
+  zlib, ffmpeg, X11/GL, comgr, libnl3).
+- Stubs for `configure_file()` headers (`drivers/configure_stubs.py`),
+  searched last so they never shadow a real header.
+- Synthetic DB generator moved out of nix into `drivers/synthetic_db.py`.
+  TUs default to C++20 (C to C11); `-I` roots are ordered nearest-first; a
+  dir holding a header named like a standard one goes on `-iquote`, so it
+  cannot shadow the system header. Two cases: rocr-runtime's extensionless
+  `format` script (`<format>`) and hsa-runtime's `core/inc/signal.h`
+  (`<signal.h>`, via gtest's `<sys/wait.h>`; 59 rocr TUs).
+- CMake-configured projects (now rocdbgapi) have their sandbox paths mapped
+  to the store, so their entries are no longer dropped.
+- clang-analyzer and gcc-analyzer share one driver core
+  (`drivers/firstparty.py`):
+  - a TU that does not compile is counted as failed, with its reason in
+    `coverage.txt`;
+  - both use the missing-header resolver;
+  - findings are counted once per (location, check), not once per including
+    TU, and findings located outside the tree (libstdc++) are left out;
+  - jobs are capped by available memory and each runs under `ulimit -v`
+    (`ANALYZER_MEM_GB`, default 6; `ANALYZER_MEM_SHARE`, default 0.5). gcc
+    `-fanalyzer` needs several GB on a large C++ TU, and one job per core
+    exhausted a 125 GB host.
+- `.#analysis-drivers-test` runs the drivers' table-driven unit tests.
+
+| | Before | After |
+|---|---|---|
+| first-party TUs | 1552 | 1594 |
+| escape-clang / clang-analyzer, TUs analysed | 380 | 784 |
+| gcc-analyzer, TUs analysed | not measured | 704 |
+| clang-analyzer findings (unique location + check) | 198 lines | 1752 |
+| gcc-analyzer findings (unique location + check) | 41 lines | 288 |
+| borrIR / borrIR-C | unchanged | unchanged |
+
+"Before" counts are raw diagnostic lines; a header finding was counted once
+per including TU. Raw lines in this run: clang 6258 (139 in libstdc++), gcc
+1679 (260 outside the tree).
+
+gcc-analyzer failures: 816 compile errors, 41 over the per-job memory limit,
+33 timeouts. Largest classes: clang `security.insecureAPI` (544),
+`alpha.deadcode.UnreachableCode` (307), `alpha.cplusplus.IteratorRange` (295);
+gcc `use-of-uninitialized-value` (204, mostly rocdbgapi `logging.h`
+templates). 68 clang findings are in rocr's `rocrtst` test suites, which
+the first-party filter does not exclude. The remaining findings are being
+triaged separately.
+
+Still failing to compile: mostly un-hipified rccl sources (cuda.h), HIP-syntax
+`.cpp` files that need `-x hip`, Windows-only sources (rocr `dxg/`), and
+generated headers that have no `.in` template.
