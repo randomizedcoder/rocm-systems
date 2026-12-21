@@ -44,3 +44,38 @@ Most of the 1024 commits are C++, and the tools barely see it:
   `failed=0` overstates coverage; the same parse failures apply to it.
 
 Raising that parse rate is the follow-up (`nix/analysis-coverage`).
+
+## Coverage pass (`nix/analysis-coverage`)
+
+Changes to the compile DB and drivers:
+
+- More provisioned headers (abseil, fmt, rdma-core, sqlite, libcap, yaml-cpp,
+  zlib, ffmpeg, X11/GL, comgr, libnl3).
+- Stubs for `configure_file()` headers (`drivers/configure_stubs.py`),
+  searched last so they never shadow a real header.
+- Synthetic TUs default to C++20; `-I` roots ordered nearest-first; a dir
+  holding an extensionless std-header name (rocr-runtime's `format` script)
+  goes on `-iquote`.
+- CMake-configured projects (now rocdbgapi) have their sandbox paths mapped
+  to the store, so their entries are no longer dropped.
+- clang-analyzer driver moved to `drivers/clang-analyzer.py`: a TU that fails
+  to parse is counted as failed and listed in `coverage.txt`.
+- `.#analysis-drivers-test` runs the drivers' table-driven unit tests.
+
+| Tool | Before | After |
+|---|---|---|
+| first-party TUs | 1552 | 1594 |
+| escape-clang / clang-analyzer, TUs parsed | 380 | 731 |
+| clang-analyzer findings | 198 | 6176 |
+| gcc-analyzer findings | 41 | 439 |
+| borrIR / borrIR-C | unchanged | unchanged |
+
+Most of the new volume is two classes in rocdbgapi headers, repeated per TU:
+`optin.core.EnumCastOutOfRange` in `utils.h` (flag enums, about 4150) and
+gcc's `use of uninitialized value '<unknown>'` in `logging.h` templates
+(about 380). The remaining newly reported findings are being triaged
+separately.
+
+Still failing to parse: mostly un-hipified rccl sources (cuda.h), HIP-syntax
+`.cpp` files that need `-x hip`, and generated headers that have no `.in`
+template.

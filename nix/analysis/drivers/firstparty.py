@@ -28,8 +28,8 @@ EXCL = ("/test/", "/tests/", "/samples/", "/example", "/external/",
 C_EXTS = (".c",)
 CXX_EXTS = (".cc", ".cpp", ".cxx")
 
-KEEP_PREFIX = ("-I", "-isystem", "-D", "-std", "-include")
-TAKES_ARG = ("-I", "-isystem", "-D", "-include")
+KEEP_PREFIX = ("-I", "-iquote", "-isystem", "-idirafter", "-D", "-std", "-include")
+TAKES_ARG = ("-I", "-iquote", "-isystem", "-idirafter", "-D", "-include")
 
 
 def rel(p):

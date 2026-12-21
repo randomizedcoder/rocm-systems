@@ -54,8 +54,8 @@ let
 
     # Flags worth carrying into gcc; everything else (clang-only -f*, -x, -W*,
     # the compiler token, -c/-o) is dropped so gcc does not choke.
-    KEEP_PREFIX = ("-I", "-isystem", "-D", "-std", "-include")
-    TAKES_ARG = ("-I", "-isystem", "-D", "-include")
+    KEEP_PREFIX = ("-I", "-iquote", "-isystem", "-idirafter", "-D", "-std", "-include")
+    TAKES_ARG = ("-I", "-iquote", "-isystem", "-idirafter", "-D", "-include")
     C_EXTS = (".c",)
     CXX_EXTS = (".cc", ".cpp", ".cxx")
 

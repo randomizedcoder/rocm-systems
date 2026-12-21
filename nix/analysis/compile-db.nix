@@ -19,6 +19,9 @@ let
   commonDeps = with pkgs; [
     libmnl msgpack-cxx zstd numactl libdrm boost gtest
     elfutils pciutils ncurses openssl
+    # Headers the synthetic TUs stopped at most often (2026-12 coverage pass).
+    abseil-cpp fmt rdma-core sqlite libcap yaml-cpp zlib ffmpeg
+    xorg.libX11 xorgproto libGL rocmPackages.rocm-comgr
   ];
 
   # -isystem flags for the provisioned deps, injected into every synthetic
@@ -34,14 +37,24 @@ let
     "-I${src}/projects/clr/hipamd/include/hip"
     "-isystem ${lib.getDev pkgs.libdrm}/include/libdrm"
     "-isystem ${lib.getDev pkgs.libdrm}/include/drm"
+    "-isystem ${lib.getDev pkgs.libnl}/include/libnl3"
   ];
+
+  # Stubs for the headers CMake's configure_file() would generate (version.h,
+  # *_config.h, amd-dbgapi.h, ...), searched last so they never shadow a real
+  # header. See ./drivers/configure_stubs.py.
+  configureStubs = pkgs.runCommand "configure-stubs" {
+    nativeBuildInputs = [ pkgs.python3 ];
+  } ''
+    python3 ${./drivers/configure_stubs.py} ${src} $out
+  '';
 
   # HIP compiles behind the AMD platform macros; -ferror-limit=0 lets clang keep
   # analysing past still-unresolved *external* headers instead of bailing at the
   # first fatal. (gcc-analyzer strips clang-only -f flags when it re-drives.)
   extraSyntheticFlags =
     "-D__HIP_PLATFORM_AMD__=1 -D__HIP_PLATFORM_HCC__=1 -ferror-limit=0 "
-    + "${depIncludeFlags} ${hipIncludeFlags}";
+    + "${depIncludeFlags} ${hipIncludeFlags} -idirafter ${configureStubs}";
 
   # Python script to generate a synthetic compile_commands.json
   # for projects where cmake configure fails (missing ROCm deps, etc.).
@@ -53,7 +66,7 @@ let
 
     source_dir = sys.argv[1]
     output_file = sys.argv[2]
-    cpp_standard = sys.argv[3] if len(sys.argv) > 3 else "c++17"
+    cpp_standard = sys.argv[3] if len(sys.argv) > 3 else "c++20"
     extra_flags = sys.argv[4] if len(sys.argv) > 4 else ""
 
     extensions = {
@@ -72,6 +85,27 @@ let
     # Single walk: collect every directory that holds a header (for -I
     # resolution of the file's own siblings/project headers) and every source
     # file to emit an entry for.
+    # An extensionless file named like a standard header (rocr-runtime's
+    # `format` script) would hijack `#include <format>` from any dir on the
+    # -I path; such dirs go on -iquote instead, which only "" includes search.
+    std_header_names = {
+        'algorithm', 'any', 'array', 'atomic', 'barrier', 'bit', 'bitset',
+        'charconv', 'chrono', 'compare', 'complex', 'concepts',
+        'condition_variable', 'coroutine', 'deque', 'exception', 'execution',
+        'expected', 'filesystem', 'format', 'forward_list', 'fstream',
+        'functional', 'future', 'generator', 'initializer_list', 'iomanip',
+        'ios', 'iosfwd', 'iostream', 'istream', 'iterator', 'latch', 'limits',
+        'list', 'locale', 'map', 'mdspan', 'memory', 'memory_resource',
+        'mutex', 'new', 'numbers', 'numeric', 'optional', 'ostream', 'print',
+        'queue', 'random', 'ranges', 'ratio', 'regex', 'scoped_allocator',
+        'semaphore', 'set', 'shared_mutex', 'source_location', 'span',
+        'sstream', 'stack', 'stacktrace', 'stdexcept', 'stop_token',
+        'streambuf', 'string', 'string_view', 'syncstream', 'system_error',
+        'thread', 'tuple', 'type_traits', 'typeindex', 'typeinfo',
+        'unordered_map', 'unordered_set', 'utility', 'valarray', 'variant',
+        'vector', 'version',
+    }
+    shadow_dirs = set()
     header_dirs = set()
     source_files = []
     for root, dirs, files in os.walk(source_dir):
@@ -80,18 +114,34 @@ let
 
         for f in files:
             _, ext = os.path.splitext(f)
+            if not ext and f in std_header_names:
+                shadow_dirs.add(root)
             if ext in header_exts:
                 header_dirs.add(root)
             if ext in extensions:
                 source_files.append((root, f, ext))
 
-    proj_includes = ' '.join(f'-I{d}' for d in sorted(header_dirs))
-    base_includes = f'-I{source_dir} -I{source_dir}/include -I{source_dir}/src'
+    header_dirs = sorted(header_dirs)
+
+    def nearest_first(filedir):
+        # Every header dir is on the path, so a name used in two places
+        # (core.h, utils.h) resolves to whichever dir comes first. Put the
+        # dirs closest to the TU first, as its own build would; the stable
+        # sort keeps path order among equals.
+        return sorted(header_dirs,
+                      key=lambda d: -len(os.path.commonpath([d, filedir])))
+
+    def inc(d):
+        return f'-iquote {d}' if d in shadow_dirs else f'-I{d}'
+
+    base_includes = ' '.join(inc(d) for d in (
+        source_dir, f'{source_dir}/include', f'{source_dir}/src'))
 
     entries = []
     for root, f, ext in source_files:
         filepath = os.path.join(root, f)
         lang = extensions[ext]
+        proj_includes = ' '.join(inc(d) for d in nearest_first(root))
 
         if lang == 'c':
             std_flag = '-std=c11'
@@ -182,19 +232,28 @@ let
         -S source 2>&1 | tee configure.log; then
 
         if [ -f source/build/compile_commands.json ]; then
-          cp source/build/compile_commands.json $out/compile_commands.json
+          # The DB points into this sandbox ($PWD/source). Keep the headers
+          # CMake generated under $out/build and point the paths at the store
+          # copies, or the drivers' first-party filter drops every entry.
+          mkdir -p $out/build
+          (cd source/build && find . -type f \( -name '*.h' -o -name '*.hpp' \
+            -o -name '*.hh' -o -name '*.inc' -o -name '*.def' \) \
+            -exec cp --parents {} $out/build/ \;)
+          sed -e "s|$PWD/source/build|$out/build|g" \
+              -e "s|$PWD/source|${project.path}|g" \
+            source/build/compile_commands.json > $out/compile_commands.json
           echo "cmake" > $out/method.txt
           echo "Generated compile_commands.json via cmake for ${project.name}"
         else
           echo "cmake configured but no compile_commands.json found, using synthetic"
           ${pkgs.python3}/bin/python3 ${syntheticDbScript} \
-            ${project.path} $out/compile_commands.json c++17 "${extraSyntheticFlags}"
+            ${project.path} $out/compile_commands.json c++20 "${extraSyntheticFlags}"
           echo "synthetic" > $out/method.txt
         fi
       else
         echo "cmake configure failed, using synthetic compile_commands.json"
         ${pkgs.python3}/bin/python3 ${syntheticDbScript} \
-          ${project.path} $out/compile_commands.json c++17 "${extraSyntheticFlags}"
+          ${project.path} $out/compile_commands.json c++20 "${extraSyntheticFlags}"
         echo "synthetic" > $out/method.txt
       fi
     '';

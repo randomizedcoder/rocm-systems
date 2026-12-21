@@ -126,6 +126,17 @@ lib.mapAttrs' (name: value: {
   "analysis-compile-db" = compileDb;
 }
 
+# Unit tests for the Python drivers (nix/analysis/drivers/test_*.py)
+// {
+  "analysis-drivers-test" = pkgs.runCommand "analysis-drivers-test" {
+    nativeBuildInputs = [ pkgs.python3 ];
+  } ''
+    set -o pipefail
+    cp ${./drivers}/*.py .
+    python3 -m unittest discover -v -p 'test_*.py' 2>&1 | tee $out
+  '';
+}
+
 # escape-clang self-test over nix/analysis/escape-fixtures (fails on mismatch)
 // {
   "analysis-escape-clang-selftest" = escapeClang.selftest;
