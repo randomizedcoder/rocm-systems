@@ -3360,8 +3360,9 @@ hipError_t hipDeviceGraphMemTrim(int device) {
     HIP_RETURN(hipErrorInvalidDevice);
   }
   auto* pool = g_devices[device]->GetGraphMemoryPool();
-  // Destroyed execs are not in graphExecSet_, so wait for those a deferred-destroy worker holds to
-  // release their mappings first.
+  // Destroyed execs are not in graphExecSet_, so wait for those a deferred-destroy worker already
+  // holds to release their mappings first. Best effort: an exec destroyed while its launch is
+  // still in flight is not waited for, and its mappings are released when the launch completes.
   hip::GraphExecBase::WaitDestroys(device, false);
 
   // Acquire exclusive lock — blocks new GraphExecBase::Run() retain calls.
